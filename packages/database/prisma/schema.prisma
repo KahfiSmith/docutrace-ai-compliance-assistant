@@ -1,0 +1,246 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  INDEXING
+  READY
+  FAILED
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum AuditStatus {
+  DRAFT
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ReportStatus {
+  DRAFT
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum AuditItemStatus {
+  COMPLIANT
+  PARTIAL
+  MISSING
+  NEEDS_REVIEW
+}
+
+model User {
+  id                String   @id @default(cuid())
+  name              String
+  email             String   @unique
+  password          String
+  hashedRefreshToken String?
+  avatarUrl         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  memberships   OrganizationMember[]
+  documents     Document[]
+  chatSessions  ChatSession[]
+  audits        Audit[]
+  reports       Report[]
+
+  @@map("users")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members        OrganizationMember[]
+  documents      Document[]
+  documentChunks DocumentChunk[]
+  chatSessions   ChatSession[]
+  chatMessages   ChatMessage[]
+  audits         Audit[]
+  auditItems     AuditItem[]
+  reports        Report[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrganizationRole @default(MEMBER)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("organization_members")
+}
+
+model Document {
+  id             String         @id @default(cuid())
+  organizationId String
+  uploadedById   String
+  title          String
+  fileName       String
+  fileType       String
+  fileSize       Int
+  storageKey     String
+  status         DocumentStatus @default(UPLOADED)
+  errorMessage   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedBy   User            @relation(fields: [uploadedById], references: [id])
+  chunks       DocumentChunk[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id             String                      @id @default(cuid())
+  organizationId String
+  documentId     String
+  content        String
+  pageNumber     Int?
+  chunkIndex     Int
+  tokenCount     Int?
+  embedding      Unsupported("vector(1536)")?
+  metadata       Json?
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([documentId])
+  @@map("document_chunks")
+}
+
+model ChatSession {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  title          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id])
+  messages     ChatMessage[]
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  organizationId String
+  chatSessionId  String
+  role           ChatRole
+  content        String
+  citations      Json?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  chatSession  ChatSession  @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([chatSessionId])
+  @@map("chat_messages")
+}
+
+model Audit {
+  id             String      @id @default(cuid())
+  organizationId String
+  createdById    String
+  title          String
+  description    String?
+  framework      String
+  status         AuditStatus @default(DRAFT)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+  items        AuditItem[]
+  reports      Report[]
+
+  @@index([organizationId])
+  @@map("audits")
+}
+
+model AuditItem {
+  id             String          @id @default(cuid())
+  organizationId String
+  auditId        String
+  title          String
+  description    String?
+  status         AuditItemStatus @default(NEEDS_REVIEW)
+  evidence       String?
+  recommendation String?
+  citations      Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  audit        Audit        @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([auditId])
+  @@map("audit_items")
+}
+
+model Report {
+  id             String       @id @default(cuid())
+  organizationId String
+  createdById    String
+  auditId        String?
+  title          String
+  content        String?
+  status         ReportStatus @default(DRAFT)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+  audit        Audit?       @relation(fields: [auditId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@map("reports")
+}
