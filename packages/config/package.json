@@ -1,0 +1,20 @@
+{
+  "name": "@repo/config",
+  "version": "0.0.1",
+  "private": true,
+  "files": [
+    "eslint",
+    "typescript",
+    "prettier"
+  ],
+  "exports": {
+    "./prettier": "./prettier/index.json",
+    "./eslint": "./eslint/index.mjs",
+    "./typescript/base.json": "./typescript/base.json",
+    "./typescript/nest.json": "./typescript/nest.json",
+    "./typescript/next.json": "./typescript/next.json"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.39.4"
+  }
+}
